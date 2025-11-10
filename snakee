@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake.io v6</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+  }
+  canvas {
+    display: block;
+    margin: auto;
+    background: radial-gradient(circle at center, #111, #000);
+  }
+  #menu {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, #111, #000);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 20px;
+  }
+  #menu h1 {
+    font-size: 3em;
+    color: #00ff80;
+    text-shadow: 0 0 20px #00ff80;
+  }
+  .skins {
+    display: flex;
+    gap: 20px;
+  }
+  .skin {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 3px solid transparent;
+    transition: 0.2s;
+  }
+  .skin.selected {
+    border-color: #fff;
+    box-shadow: 0 0 15px #fff;
+  }
+  #startBtn {
+    background: #00ff80;
+    color: #000;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 30px;
+    font-size: 1.2em;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  #startBtn:hover {
+    background: #00cc66;
+  }
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>Snake.io v6</h1>
+  <p>Kies je skin:</p>
+  <div class="skins">
+    <div class="skin selected" data-color="#00ff80" data-head="🟢" style="background:#00ff80;"></div>
+    <div class="skin" data-color="#ff4081" data-head="💖" style="background:#ff4081;"></div>
+    <div class="skin" data-color="#40c4ff" data-head="💧" style="background:#40c4ff;"></div>
+  </div>
+  <button id="startBtn">Start Game</button>
+</div>
+
+<canvas id="game" width="1000" height="700"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const WORLD_SIZE = 4000;
+
+// 🐍 Basis slang
+let snake = {
+  x: WORLD_SIZE / 2,
+  y: WORLD_SIZE / 2,
+  angle: 0,
+  speed: 3,
+  baseSpeed: 3,
+  radius: 12,
+  body: [],
+  targetLength: 150,
+  color: "#00ff80",
+  headEmoji: "🟢",
+  alive: true
+};
+
+// 🍬 Eten
+const food = [];
+const FOOD_RADIUS = 15;
+for (let i = 0; i < 250; i++) {
+  food.push({
+    x: Math.random() * WORLD_SIZE,
+    y: Math.random() * WORLD_SIZE,
+    color: `hsl(${Math.random() * 360}, 100%, 60%)`
+  });
+}
+
+// 🕹️ Input
+let keys = {};
+window.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function updateSnake() {
+  if (!snake.alive) return;
+
+  // Rotatie
+  if (keys['a'] || keys['arrowleft']) snake.angle -= 0.06;
+  if (keys['d'] || keys['arrowright']) snake.angle += 0.06;
+
+  // Boost
+  if (keys['shift'] && snake.targetLength > 50) { 
+    snake.speed = snake.baseSpeed * 1.9;
+    snake.targetLength -= 1;
+  } else {
+    snake.speed = snake.baseSpeed;
+  }
+
+  // Beweging
+  snake.x += Math.cos(snake.angle) * snake.speed;
+  snake.y += Math.sin(snake.angle) * snake.speed;
+
+  // Voeg positie toe
+  snake.body.unshift({ x: snake.x, y: snake.y });
+  if (snake.body.length > snake.targetLength) snake.body.pop();
+
+  // Botsing met eten
+  for (let i = food.length - 1; i >= 0; i--) {
+    const f = food[i];
+    const dx = snake.x - f.x;
+    const dy = snake.y - f.y;
+    if (Math.sqrt(dx * dx + dy * dy) < snake.radius + FOOD_RADIUS) {
+      snake.targetLength += 25;
+      snake.radius += 0.4;
+      food.splice(i, 1);
+      food.push({
+        x: Math.random() * WORLD_SIZE,
+        y: Math.random() * WORLD_SIZE,
+        color: `hsl(${Math.random() * 360}, 100%, 60%)`
+      });
+    }
+  }
+
+  // Botsing met eigen lichaam
+  for (let i = 30; i < snake.body.length; i += 2) {
+    const s = snake.body[i];
+    const dx = snake.x - s.x;
+    const dy = snake.y - s.y;
+    if (Math.sqrt(dx * dx + dy * dy) < snake.radius) {
+      snake.alive = false;
+      setTimeout(resetGame, 1500);
+      break;
+    }
+  }
+
+  // Wereldranden (wrap-around)
+  if (snake.x < 0) snake.x = WORLD_SIZE;
+  if (snake.x > WORLD_SIZE) snake.x = 0;
+  if (snake.y < 0) snake.y = WORLD_SIZE;
+  if (snake.y > WORLD_SIZE) snake.y = 0;
+}
+
+function resetGame() {
+  snake.x = WORLD_SIZE / 2;
+  snake.y = WORLD_SIZE / 2;
+  snake.angle = 0;
+  snake.body = [];
+  snake.targetLength = 150;
+  snake.radius = 12;
+  snake.alive = true;
+}
+
+// Achtergrond grid
+function drawWorld(cameraX, cameraY) {
+  ctx.strokeStyle = "#222";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < WORLD_SIZE; x += 100) {
+    ctx.beginPath();
+    ctx.moveTo(x - cameraX, 0 - cameraY);
+    ctx.lineTo(x - cameraX, WORLD_SIZE - cameraY);
+    ctx.stroke();
+  }
+  for (let y = 0; y < WORLD_SIZE; y += 100) {
+    ctx.beginPath();
+    ctx.moveTo(0 - cameraX, y - cameraY);
+    ctx.lineTo(WORLD_SIZE - cameraX, y - cameraY);
+    ctx.stroke();
+  }
+}
+
+// 🍬 Eten tekenen
+function drawFood(cameraX, cameraY) {
+  food.forEach(f => {
+    const gx = f.x - cameraX;
+    const gy = f.y - cameraY;
+    const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, FOOD_RADIUS * 2);
+    glow.addColorStop(0, f.color);
+    glow.addColorStop(1, "transparent");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(gx, gy, FOOD_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// 🐍 Slang tekenen
+function drawSnake(cameraX, cameraY) {
+  for (let i = snake.body.length - 1; i >= 0; i--) {
+    const part = snake.body[i];
+    const gx = part.x - cameraX;
+    const gy = part.y - cameraY;
+    const alpha = 1 - i / snake.body.length;
+    ctx.beginPath();
+    ctx.arc(gx, gy, snake.radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${hexToRgb(snake.color)},${alpha})`;
+    ctx.fill();
+  }
+
+  // 🧠 Hoofdje emoji
+  const headX = snake.x - cameraX - snake.radius / 2;
+  const headY = snake.y - cameraY + snake.radius / 2;
+  ctx.font = `${snake.radius * 2}px Arial`;
+  ctx.fillText(snake.headEmoji, headX, headY);
+}
+
+function hexToRgb(hex) {
+  const bigint = parseInt(hex.replace("#", ""), 16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  return `${r},${g},${b}`;
+}
+
+// 🔁 Loop
+let gameRunning = false;
+function loop() {
+  if (!gameRunning) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updateSnake();
+
+  const cameraX = snake.x - canvas.width / 2;
+  const cameraY = snake.y - canvas.height / 2;
+
+  drawWorld(cameraX, cameraY);
+  drawFood(cameraX, cameraY);
+  drawSnake(cameraX, cameraY);
+
+  requestAnimationFrame(loop);
+}
+
+// 🎨 Menu interactie
+const skins = document.querySelectorAll(".skin");
+let selectedColor = "#00ff80";
+let selectedHead = "🟢";
+
+skins.forEach(s => {
+  s.addEventListener("click", () => {
+    skins.forEach(x => x.classList.remove("selected"));
+    s.classList.add("selected");
+    selectedColor = s.getAttribute("data-color");
+    selectedHead = s.getAttribute("data-head");
+  });
+});
+
+document.getElementById("startBtn").addEventListener("click", () => {
+  snake.color = selectedColor;
+  snake.headEmoji = selectedHead;
+  document.getElementById("menu").style.display = "none";
+  gameRunning = true;
+  loop();
+});
+</script>
+</body>
+</html>
